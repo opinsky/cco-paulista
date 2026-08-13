@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CCO Paulista — simulador de operação Metrô &amp; CPTM</title>
+<meta name="description" content="Simulador econômico de despacho ferroviário da rede metropolitana de São Paulo.">
+<link rel="stylesheet" href="./styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230B4EA2'/><rect x='9' y='6' width='14' height='16' rx='4' fill='%23fff'/><rect x='11' y='9' width='10' height='6' rx='2' fill='%230B4EA2'/><circle cx='12.5' cy='18.5' r='1.6' fill='%230B4EA2'/><circle cx='19.5' cy='18.5' r='1.6' fill='%230B4EA2'/><rect x='9' y='23' width='4' height='3' rx='1.2' fill='%23fff'/><rect x='19' y='23' width='4' height='3' rx='1.2' fill='%23fff'/></svg>">
+</head>
+<body>
+
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <div>
+        <strong>CCO Paulista</strong>
+        <span>Centro de Controle Operacional</span>
+      </div>
+    </div>
+
+    <div class="clock-block">
+      <div class="clock" id="hud-clock">05:00</div>
+      <div class="date" id="hud-date">seg, 02 mar</div>
+    </div>
+
+    <div class="wx-block" id="hud-weather">
+      <span class="wx-icon">☀︎</span>
+      <div><strong>—</strong><span>—</span></div>
+    </div>
+
+    <div class="speeds" id="speeds" role="group" aria-label="Velocidade da simulação"></div>
+
+    <div class="kpis">
+      <div class="kpi"><span>Caixa</span><b id="kpi-cash">—</b></div>
+      <div class="kpi"><span>Resultado do dia</span><b id="kpi-result">—</b></div>
+
+      <div class="kpi spark-kpi" id="pax-kpi" title="Passageiros transportados hoje — últimas 8 h">
+        <span>Passageiros hoje</span>
+        <b id="kpi-pax">—</b>
+        <canvas class="spark" id="pax-spark"></canvas>
+      </div>
+
+      <div class="kpi spark-kpi" id="sat-kpi" title="Satisfação do usuário — últimas 8 h">
+        <span>Satisfação</span>
+        <b id="kpi-sat">—</b>
+        <canvas class="spark" id="sat-spark"></canvas>
+      </div>
+
+      <div class="kpi spark-kpi" id="wait-kpi" title="Espera média na plataforma — últimas 8 h">
+        <span>Espera média</span>
+        <b id="kpi-wait">—</b>
+        <canvas class="spark" id="wait-spark"></canvas>
+      </div>
+
+      <div class="kpi spark-kpi" id="crowd-kpi" title="Pessoas aguardando agora em toda a rede — últimas 8 h">
+        <span>Aguardando</span>
+        <b id="kpi-waiting">—</b>
+        <canvas class="spark" id="crowd-spark"></canvas>
+      </div>
+
+      <div class="kpi"><span>Pontualidade</span><b id="kpi-punct">—</b></div>
+      <div class="kpi"><span>Em viagem</span><b id="kpi-live">—</b></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="stage">
+      <canvas id="map" aria-label="Mapa da rede"></canvas>
+      <div id="legend"></div>
+      <div id="station-card"></div>
+      <div id="train-card"></div>
+      <div id="alerts"></div>
+      <div id="map-tools">
+        <div class="tool-group zoom">
+          <button id="btn-zoom-out" title="Afastar (−)">−</button>
+          <button id="btn-zoom-in" title="Aproximar (+)">+</button>
+        </div>
+        <div class="tool-group">
+          <button id="btn-fit" title="Enquadrar o centro (F)">centro</button>
+          <button id="btn-all" title="Enquadrar a rede inteira (A)">rede</button>
+        </div>
+        <div class="tool-group layers">
+          <label title="Tinge o nome da estação pelo tempo que a fila já esperou"><input type="checkbox" id="lay-wait" checked><span>espera</span></label>
+          <label title="Clareia o nome da estação conforme a plataforma enche"><input type="checkbox" id="lay-crowd" checked><span>lotação</span></label>
+          <label><input type="checkbox" id="lay-tags"><span>carga dos trens</span></label>
+        </div>
+      </div>
+
+      <div id="tutorial-card"></div>
+      <div id="unlock-toast"></div>
+    </section>
+
+    <aside id="dock">
+      <nav id="tabs">
+        <button data-tab="ops" class="active">Operação</button>
+        <button data-tab="fares">Tarifas</button>
+        <button data-tab="fin">Finanças</button>
+        <button data-tab="events">Eventos</button>
+      </nav>
+      <div class="panel-wrap">
+        <div id="panel-ops" class="panel active"></div>
+        <div id="panel-fares" class="panel"></div>
+        <div id="panel-fin" class="panel"></div>
+        <div id="panel-events" class="panel"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer id="ticker"></footer>
+  <div id="modal"></div>
+
+  <div id="intro" class="show">
+    <div class="intro-card">
+      <span class="intro-kicker">Metrô de São Paulo &amp; CPTM</span>
+      <h1>Você assumiu o Centro de Controle Operacional.</h1>
+      <p>Treze linhas, 173 estações e mais de seis milhões de viagens por dia útil.
+         Cada passageiro simulado tem origem, destino e um itinerário próprio — inclusive
+         as baldeações. Você decide quantos trens circulam, com quantos carros, em que
+         horários e por qual tarifa.</p>
+      <ul class="intro-list">
+        <li><b>Intervalo</b> é o ciclo da linha dividido pelos trens em circulação.</li>
+        <li><b>Chuva e temporais</b> aumentam a demanda e derrubam a velocidade.</li>
+        <li><b>Jogos e shows</b> despejam dezenas de milhares de pessoas em poucas estações.</li>
+        <li><b>Clique em um trem</b> para segurá-lo, mandá-lo retornar ou soltar uma reserva.</li>
+        <li><b>Comboios</b> — trens rodando colados — são o inimigo: eles abrem o buraco atrás.</li>
+        <li><b>Ocorrências</b> pausam o relógio e exigem uma decisão de despacho.</li>
+        <li>O resultado aparece no <b>P&amp;L</b>: tarifa, subsídio, energia, pessoal e frota.</li>
+      </ul>
+      <p class="intro-keys"><kbd>espaço</kbd> pausa · <kbd>1</kbd>–<kbd>6</kbd> velocidade ·
+         <kbd>F</kbd> centro · <kbd>A</kbd> rede inteira · <kbd>+</kbd><kbd>−</kbd> zoom ·
+         arraste e use a roda para navegar o mapa</p>
+      <div class="intro-modes">
+        <button class="mode-card" id="intro-tutorial">
+          <strong>Modo tutorial</strong>
+          <span>Comece só com a Linha 1-Azul e conquiste as outras doze cumprindo
+                objetivos. Cada etapa apresenta um mecanismo novo.</span>
+        </button>
+        <button class="mode-card primary" id="intro-start">
+          <strong>Rede completa</strong>
+          <span>As treze linhas sob sua responsabilidade desde o primeiro dia,
+                com o resultado no vermelho para você resolver.</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

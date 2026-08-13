@@ -1,0 +1,15 @@
+{
+  "name": "cco-paulista",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simulador econômico de despacho ferroviário — Metrô de São Paulo e CPTM",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "headless": "node tools/headless.js",
+    "check": "node tools/check.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
