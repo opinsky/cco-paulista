@@ -7,8 +7,11 @@ many trains circulate on each line, how many cars they carry, what hours they
 run, and what the fare is. The railway pushes back with weather, football
 crowds, equipment failures and a union.
 
-Runs in the browser. Node serves the files; there is no build step and no
-dependencies.
+**▶ Play it: https://opinsky.github.io/cco-paulista/**
+
+Runs in the browser. Node serves the files locally; there is no build step and no
+dependencies, which is why the whole thing deploys to GitHub Pages as a straight
+copy of `public/`.
 
 ```bash
 npm start          # http://localhost:5173
