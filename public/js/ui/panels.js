@@ -27,7 +27,6 @@ export function initPanels(mapRef) {
     events: document.getElementById('panel-events'),
     legend: document.getElementById('legend'),
     station: document.getElementById('station-card'),
-    train: document.getElementById('train-card'),
     alerts: document.getElementById('alerts'),
     ticker: document.getElementById('ticker'),
     modal: document.getElementById('modal'),
@@ -37,7 +36,6 @@ export function initPanels(mapRef) {
   buildOps();
   buildFares();
   buildLegend();
-  buildTrainCard();
   bindAlerts();
 }
 
@@ -737,7 +735,6 @@ function depotNote(st) {
 
 export function showStation(st) {
   if (!st) { els.station.classList.remove('show'); return; }
-  els.train.classList.remove('show');
   const lines = st.lines.map((li) => {
     const l = S.net.lines[li];
     const qi = st.lines.indexOf(li);
@@ -777,39 +774,6 @@ export function showStation(st) {
 // The dispatch card: what you do to one train, right now
 // ---------------------------------------------------------------------------
 
-/**
- * Built once and only refilled, because the train it describes keeps moving:
- * rebuilding the markup under the pointer would make the buttons unclickable.
- */
-function buildTrainCard() {
-  els.train.innerHTML = `
-    <button class="close" aria-label="fechar">×</button>
-    <h4 data-f="title">—</h4>
-    <p class="muted" data-f="sub">—</p>
-    <div class="tc-body">
-      <canvas class="tc-pie" data-f="pie" width="96" height="96"></canvas>
-      <dl class="tc-facts">
-        <div><dt>Trem</dt><dd data-f="num">—</dd></div>
-        <div><dt>Rede</dt><dd data-f="net">—</dd></div>
-        <div><dt>Carros</dt><dd data-f="cars">—</dd></div>
-        <div><dt>A bordo</dt><dd data-f="load">—</dd></div>
-        <div><dt>Intervalo à frente</dt><dd data-f="gap">—</dd></div>
-      </dl>
-    </div>
-    <p class="tc-flag" data-f="flag"></p>`;
-  els.train.querySelector('.close').onclick = () => closeTrainCard();
-}
-
-export function showTrain(line, train) {
-  els.station.classList.remove('show');
-  els.train.classList.add('show');
-  updateTrainCard();
-}
-
-export function closeTrainCard() {
-  els.train.classList.remove('show');
-  map.selectedTrain = null;
-}
 
 /** Clicking a train standing in a yard orders it onto the line. */
 export function dispatchFromYard(line, slot) {
@@ -832,74 +796,6 @@ function paintService(refs) {
   refs.trains.style.setProperty('--actual', `${(staying / max) * 100}%`);
   refs.trains.classList.toggle('lagging', staying !== target);
   refs.trainsOut.textContent = `${staying}/${target}`;
-}
-
-/** Refreshed every frame — a train card that lags its train is worse than none. */
-export function updateTrainCard() {
-  if (!els.train.classList.contains('show')) return;
-  const cur = map.currentTrain();
-  if (!cur) { closeTrainCard(); return; }
-  const { line, train } = cur;
-  const f = (k) => els.train.querySelector(`[data-f="${k}"]`);
-
-  els.train.style.setProperty('--line', line.color);
-  const dest = line.stops[train.dir === 0 ? line.stops.length - 1 : 0].name;
-  f('title').innerHTML = `${systemBadge(line)}${train.id}`;
-
-  const at = line.stops[train.stop];
-  const moving = train.state === TRAIN_STATE.RUN && train.pos > 0.02;
-  f('sub').textContent = `Linha ${line.num}-${line.name} · → ${dest} · `
-    + (moving ? `a caminho de ${at.name}`
-      : train.state === TRAIN_STATE.HELD ? `parado antes de ${at.name}`
-      : `parado em ${at.name}`);
-
-  f('num').textContent = train.id;
-  f('net').textContent = line.kind === 'cptm' ? 'CPTM' : 'Metrô';
-  f('cars').textContent = `${train.cars} carros`;
-  const people = Math.round(train.onboard.reduce((a, p) => a + p.w, 0));
-  f('load').textContent = `${n0(people)} · ${pct(train.load)}`;
-
-  const gap = gapAhead(line, train);
-  const hw = lineHeadway(line);
-  f('gap').textContent = isFinite(gap) ? `${n1(gap)} min` : '—';
-  f('gap').style.color = isFinite(gap) && isFinite(hw) && gap < hw * 0.45 ? '#DB4F4A' : '';
-
-  occupancyPie(f('pie'), train.load);
-
-  const flag = f('flag');
-  const notes = [];
-  if (train.bunched) notes.push('⚠ comboio — rodando colado no da frente');
-  if (train.extra) notes.push(`reserva · recolhe em ${Math.max(0, Math.round(train.extraLeft))} min`);
-  if (train.withdraw) notes.push('recolhendo ao pátio');
-  flag.textContent = notes.join(' · ');
-  flag.className = 'tc-flag' + (train.bunched ? ' bad' : notes.length ? ' on' : '');
-}
-
-/** Occupancy as a filled disc, so a glance says how full without reading. */
-function occupancyPie(cv, load) {
-  const ctx = cv.getContext('2d');
-  const d = Math.min(2, window.devicePixelRatio || 1);
-  if (cv.width !== 96 * d) { cv.width = 96 * d; cv.height = 96 * d; }
-  ctx.setTransform(d, 0, 0, d, 0, 0);
-  ctx.clearRect(0, 0, 96, 96);
-  const cx = 48, cy = 48, r = 38;
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7);
-  ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
-  const frac = Math.max(0, Math.min(1, load));
-  if (frac > 0.001) {
-    ctx.beginPath(); ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
-    ctx.closePath();
-    ctx.fillStyle = loadColor(load); ctx.fill();
-  }
-  // A hole in the middle to carry the number, so the disc reads as a gauge.
-  ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, 7);
-  ctx.fillStyle = '#10161f'; ctx.fill();
-  ctx.fillStyle = '#e8eef6';
-  ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(pct(load), cx, cy + 0.5);
-  ctx.textAlign = 'left';
 }
 
 // ---------------------------------------------------------------------------

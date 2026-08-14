@@ -199,9 +199,12 @@ Canindé, with attendance and rail share; concerts at Anhembi; race weekends at
 Interlagos. Each dumps tens of thousands of people through two or three stations
 in a ninety-minute window before, and all at once afterwards.
 
-**Dispatching.** Clicking a train opens a read-only sheet: its number, which
-network it belongs to, how many cars it has, how full it is as a dial, and the
-gap to the train in front. The levers are on the line card and in the yard —
+**Dispatching.** Clicking a train tags it with a data block, in the manner of a
+radar screen: a small window riding beside the train on a leader line, carrying
+its number, load, cars, the gap to the train in front, where it is heading, and a
+line of status when there is any. It follows the train rather than sitting in a
+panel, so the identity, the load and the dot are in one place instead of needing
+to be matched up across the screen. It flips to the other side near an edge. The levers are on the line card and in the yard —
 **reserva** calls a spare out for ninety minutes on a crew callout fee, and
 clicking a stabled train adds it to the service permanently.
 
@@ -268,8 +271,8 @@ go bankrupt while the tutorial is still teaching.
 | `F` / `A` | frame the centre / the whole network |
 | `+` / `−` | zoom in / out (also the on-screen buttons) |
 | drag, wheel | pan, zoom — in as far as a single platform, out to the whole region |
-| click a train | open its details |
-| `esc` | close the details |
+| click a train | tag it with a data block |
+| `esc` | drop the tag |
 
 At 60× a simulated day takes about 24 minutes. Click a line card or a legend chip
 to isolate that line on the map; click a station for its platform detail.

@@ -678,6 +678,7 @@ export class NetworkMap {
 
     this.drawLabels(dim, barW);
 
+    this.drawDataBlock(G);
     this.drawTooltip();
   }
 
@@ -1046,7 +1047,12 @@ export class NetworkMap {
   }
 
   drawTooltip() {
-    if (this.hoverTrain && this.pointer) { this.drawTrainTooltip(); return; }
+    if (this.hoverTrain && this.pointer) {
+      const sel = this.selectedTrain;
+      const same = sel && sel.li === this.hoverTrain.line.li && sel.id === this.hoverTrain.train.id;
+      if (!same) this.drawTrainTooltip();
+      return;
+    }
     if (this.hoverYard && this.pointer) { this.drawYardTooltip(); return; }
     const s = this.hover;
     if (!s || !this.pointer) return;
@@ -1153,6 +1159,93 @@ export class NetworkMap {
       }
       ty += lh;
     }
+  }
+
+  /**
+   * The selected train's data block, in the manner of a radar screen: a small
+   * tag riding beside the target on a leader line, carrying only what a
+   * controller needs at a glance. It follows the train rather than sitting in a
+   * panel, so the identity, the load and the dot are all in one place instead of
+   * needing to be matched up across the screen.
+   */
+  drawDataBlock(G) {
+    const cur = this.currentTrain();
+    if (!cur) return;
+    const { line, train } = cur;
+    const ctx = this.ctx;
+    const p = this.trainScreen(line, train, G);
+    const tr = Math.max(1.5, Math.min(G.lw * 0.5, G.gapIn * 0.44));
+
+    const dest = line.stops[train.dir === 0 ? line.stops.length - 1 : 0].name;
+    const gap = gapAhead(line, train);
+    const people = Math.round(train.onboard.reduce((a, q) => a + q.w, 0));
+    const rows = [
+      { t: train.id, big: true },
+      { t: `${Math.round(train.load * 100)}%  ${people}p  ${train.cars}c`
+        + (isFinite(gap) ? `  ${gap.toFixed(1)}min` : ''), mono: true },
+      { t: `→ ${dest}` },
+    ];
+    const note = train.bunched ? '⚠ comboio'
+      : train.withdraw ? '■ recolhendo ao pátio'
+      : train.extra ? `reserva · ${Math.max(0, Math.round(train.extraLeft))} min`
+      : train.state === TRAIN_STATE.HELD ? '■ parado, aguardando plataforma'
+      : train.pos <= 0.02 ? `■ parado em ${line.stops[train.stop].name}` : null;
+    if (note) rows.push({ t: note, tone: train.bunched ? '#e79792' : '#cfa64e' });
+
+    const MONO = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const BIG = '600 12px ui-sans-serif, system-ui, sans-serif';
+    const SMALL = '10.5px ui-sans-serif, system-ui, sans-serif';
+    let w = 0;
+    for (const r of rows) {
+      ctx.font = r.big ? BIG : r.mono ? MONO : SMALL;
+      w = Math.max(w, ctx.measureText(r.t).width);
+    }
+    const pad = 7, lh = 14;
+    const bw = w + pad * 2 + 14, bh = rows.length * lh + pad * 1.4;
+
+    // Up and to the right, flipping when it would run off the edge.
+    const lead = 18;
+    let x = p.x + lead, y = p.y - lead - bh;
+    if (x + bw > this.w - 6) x = p.x - lead - bw;
+    if (y < 6) y = p.y + lead;
+    this.blockRect = { x, y, w: bw, h: bh };
+    const anchorX = x < p.x ? x + bw : x;
+    const anchorY = y < p.y ? y + bh : y;
+
+    ctx.strokeStyle = line.color;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(p.x + (anchorX > p.x ? tr : -tr), p.y);
+    ctx.lineTo(anchorX, anchorY);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    roundRect(ctx, x, y, bw, bh, 5);
+    ctx.fillStyle = 'rgba(9,13,20,0.95)';
+    ctx.fill();
+    ctx.strokeStyle = line.color;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // A colour flash down the edge, so the block is tied to its line at a glance.
+    ctx.fillStyle = line.color;
+    roundRect(ctx, x, y + 3, 3, bh - 6, 1.5);
+    ctx.fill();
+
+    ctx.textBaseline = 'top';
+    let ty = y + pad * 0.7;
+    for (const r of rows) {
+      ctx.font = r.big ? BIG : r.mono ? MONO : SMALL;
+      ctx.fillStyle = r.tone || (r.big ? '#ffffff' : r.mono ? '#dbe4ee' : '#8fa0b4');
+      ctx.fillText(r.t, x + pad + 8, ty);
+      ty += lh;
+    }
+    // The system letter, sat in the corner like a squawk.
+    ctx.font = '700 9px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = line.kind === 'cptm' ? '#c98fc6' : '#8fb4e8';
+    ctx.textAlign = 'right';
+    ctx.fillText(line.kind === 'cptm' ? 'C' : 'M', x + bw - pad, y + pad * 0.7 + 1);
+    ctx.textAlign = 'left';
   }
 
   /** A stabled train, on hover: whose it is and what clicking it will do. */

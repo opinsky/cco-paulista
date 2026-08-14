@@ -414,32 +414,7 @@ body.tutorial-on #station-card { top: 214px; }
    These share the inspector slot with the station card — one thing at a time,
    so neither ever covers the other. */
 
-#train-card {
-  position: absolute; left: 14px; top: 14px; z-index: 4; width: 262px;
-  padding: 13px 14px; opacity: 0; transform: translateY(-6px); pointer-events: none;
-  background: rgba(13,19,27,.95); backdrop-filter: blur(14px);
-  border: 1px solid var(--line-strong); border-left: 3px solid var(--line, var(--accent));
-  border-radius: var(--radius); box-shadow: 0 14px 38px rgba(0,0,0,.5);
-  transition: opacity .16s, transform .16s;
-}
-#train-card.show { opacity: 1; transform: none; pointer-events: auto; }
-#train-card h4 { margin: 0 0 3px; font-size: 13.5px; padding-right: 18px; }
-#train-card p { margin: 0 0 8px; font-size: 11px; }
-#train-card .close {
-  position: absolute; right: 8px; top: 7px; width: 20px; height: 20px;
-  background: transparent; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; border-radius: 5px;
-}
-#train-card .close:hover { color: #fff; background: rgba(255,255,255,.07); }
-body.tutorial-on #train-card { top: 214px; }
 
-.tc-flag { display: none; margin: 0 0 9px !important; font-size: 11px; line-height: 1.45; }
-.tc-flag.on, .tc-flag.bad { display: block; }
-.tc-flag.on { color: #cfa64e; }
-.tc-flag.bad { color: #e79792; }
-
-.tc-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-.tc-acts .wide { grid-column: 1 / -1; }
-#train-card .hint { margin: 9px 0 0; }
 
 .btn.tiny {
   width: 100%; height: 26px; margin: 0; padding: 0 8px;
@@ -654,11 +629,3 @@ kbd {
 .ev-switch strong { font-size: 12px; }
 .ev-switch em { font-style: normal; font-size: 10.5px; color: var(--muted); line-height: 1.45; }
 
-/* Train card: a read-only sheet with the occupancy as a dial. */
-.tc-body { display: flex; gap: 12px; align-items: center; margin: 2px 0 8px; }
-.tc-pie { width: 68px; height: 68px; flex: none; }
-.tc-facts { margin: 0; display: grid; gap: 4px; flex: 1; min-width: 0; }
-.tc-facts > div { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
-.tc-facts dt { color: var(--muted); margin: 0; }
-.tc-facts dd { margin: 0; font-weight: 600; color: var(--ink); text-align: right; }
-#train-card h4 .sys { vertical-align: -2px; }

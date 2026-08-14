@@ -20,8 +20,9 @@ const canvas = document.getElementById('map');
 const map = new NetworkMap(canvas);
 map.fit();
 map.onSelect = (hit) => {
-  if (hit && hit.kind === 'train') panels.showTrain(hit.line, hit.train);
-  else if (hit && hit.kind === 'yard') panels.dispatchFromYard(hit.line, hit.slot);
+  // A selected train is tagged on the map itself, so nothing to open here.
+  if (hit && hit.kind === 'train') return;
+  if (hit && hit.kind === 'yard') panels.dispatchFromYard(hit.line, hit.slot);
   else panels.showStation(hit ? hit.st : null);
 };
 
@@ -88,7 +89,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === '-' || e.key === '_') {
     map.zoomBy(1 / 1.35);
   } else if (e.key === 'Escape') {
-    panels.closeTrainCard();
+    map.selectedTrain = null;
   }
 });
 
@@ -167,9 +168,6 @@ function frame(now) {
 
   advance(dt);
   map.draw();
-  // The dispatch card describes a train that is moving underneath it, so it is
-  // refreshed with the map rather than on the slow panel timer.
-  panels.updateTrainCard();
   panels.renderModal();
   panels.renderTutorial();
   if (S.gameOver) panels.renderGameOver();
