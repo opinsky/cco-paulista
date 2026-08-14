@@ -39,6 +39,11 @@ export function planDay() {
     matches: [], shows: [],
   };
 
+  // With events switched off the calendar still turns — the date, the holidays
+  // and the weather are facts about the day, not incidents — but nothing is
+  // scheduled into the network and nothing goes wrong on it.
+  if (!S.eventsOn) return;
+
   // Football. Midweek rounds on Wednesday/Thursday, the bulk at the weekend.
   const nMatches = dow === 0 || dow === 6 ? (rng.chance(0.75) ? 1 + rng.int(2) : 0)
     : dow === 3 || dow === 4 ? (rng.chance(0.5) ? 1 : 0)
@@ -202,6 +207,7 @@ function maintenanceRisk(line) {
 }
 
 export function rollIncidents(dtMin, weather) {
+  if (!S.eventsOn) return;
   const rng = S.rng;
   const hour = S.t / 60;
   if (hour < 5 || hour > 23.5) return;
@@ -309,6 +315,7 @@ export function autoResolveIfLate() {
 // ---------------------------------------------------------------------------
 
 export function updateUnion() {
+  if (!S.eventsOn) return;
   const o = S.ops;
   // Inflation erodes real wages every day you do not grant a rise. Doing
   // nothing is the cheap option — it is also what eventually buys you a strike.

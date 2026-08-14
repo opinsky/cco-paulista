@@ -199,18 +199,11 @@ Canindé, with attendance and rail share; concerts at Anhembi; race weekends at
 Interlagos. Each dumps tens of thousands of people through two or three stations
 in a ninety-minute window before, and all at once afterwards.
 
-**Dispatching.** The service programming above decides what runs; this is what
-you do to a railway that is already running. Click any train on the map to open
-its dispatch card:
-
-- **segurar** holds it at the platform with the doors open, so it keeps loading
-  while the gap ahead of it reopens. Up to 2.5 minutes.
-- **retornar** short-turns it: it reverses at the next station instead of
-  running to the terminus, which puts a train into the other direction at the
-  cost of everyone on board, who are put back on the platform to re-plan.
-- **reserva** calls a spare composition out of the yard for ninety minutes, on
-  top of the programmed roster, for a crew callout fee. Available from the line
-  card and from the bunching alerts.
+**Dispatching.** Clicking a train opens a read-only sheet: its number, which
+network it belongs to, how many cars it has, how full it is as a dial, and the
+gap to the train in front. The levers are on the line card and in the yard —
+**reserva** calls a spare out for ninety minutes on a crew callout fee, and
+clicking a stabled train adds it to the service permanently.
 
 **Bunching.** Two trains running nose to tail carry what one could and leave a
 hole behind them, and that hole is where the platform crowd comes from. Any pair
@@ -230,6 +223,12 @@ behind. What a bunched line actually responds to is capacity: five reserves on
 Linha 9 over the same peak carried 10% more passengers and cut the platform wait
 from 15.9 to 14.6 minutes, for about R$ 177 mil. That is why the alert offers a
 reserve and not a hold.
+
+**Incidents are off by default.** Matches, shows, breakdowns and the union are
+behind a switch at the top of the *Eventos* tab. The engine is what is under the
+microscope, and a signal failure in the middle of a run makes it much harder to
+see what the engine is doing. The calendar still turns underneath — dates,
+holidays and weather are facts about the day rather than incidents.
 
 **Incidents.** Signal failures, broken-down trains, door faults, power loss,
 trespassers, medical emergencies and flooding. Each one stops the clock and asks
@@ -269,9 +268,8 @@ go bankrupt while the tutorial is still teaching.
 | `F` / `A` | frame the centre / the whole network |
 | `+` / `−` | zoom in / out (also the on-screen buttons) |
 | drag, wheel | pan, zoom — in as far as a single platform, out to the whole region |
-| click a train | open its dispatch card |
-| `H` / `T` | hold / short-turn the selected train |
-| `esc` | close the dispatch card |
+| click a train | open its details |
+| `esc` | close the details |
 
 At 60× a simulated day takes about 24 minutes. Click a line card or a legend chip
 to isolate that line on the map; click a station for its platform detail.

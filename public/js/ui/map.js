@@ -21,6 +21,9 @@ const STABLED = '#5d6b7b';
 /** Collar on a train standing at a platform, as against one on the move. */
 const BERTHED = '#e8eef6';
 
+/** Collar on a train stopped in the queue for a platform it cannot enter yet. */
+const STOPPED = '#E4A93C';
+
 /**
  * How busy a platform reads on its own name. The crowd on a platform runs from
  * a couple of hundred at the median to a few thousand at the worst stations in
@@ -192,7 +195,7 @@ export class NetworkMap {
   pickYardSlot(sx, sy) {
     if (!this.corridors) this.buildCorridors();
     const G = this.geom();
-    const R = Math.max(9, G.lw * 0.5 + 5);
+    const R = Math.max(9, Math.min(G.lw * 0.5, G.gapIn * 0.44) + 5);
     let best = null, bd = R * R;
     for (const line of S.net.lines) {
       if (!line.depot || line.locked) continue;
@@ -592,7 +595,10 @@ export class NetworkMap {
     ctx.globalAlpha = 1;
 
     // --- trains ------------------------------------------------------------
-    const tr = Math.max(1.8, lw * 0.5);
+    // A train has to fit on its own rail: sized any larger than half the gap
+    // between the two rails and the balls on opposite tracks overlap, which
+    // reads as trains sitting on top of each other when they are simply passing.
+    const tr = Math.max(1.5, Math.min(lw * 0.5, G.gapIn * 0.44));
     // Tagging four hundred trains at once is a wall of numbers. Show them when
     // zoomed in far enough to read, or at any workable zoom for a single
     // focused line; the dot colour carries the same signal the rest of the time.
@@ -630,29 +636,18 @@ export class NetworkMap {
         // platform wears a pale collar hugging the dot. Running trains have
         // none, and stabled stock is grey in the yard — three states, and the
         // fill still says how full it is.
-        if (t.pos <= 0.02) {
+        // Berthed at a platform, or stopped in the queue for one. Both are
+        // "not moving", and the collar says which.
+        const berthed = t.pos <= 0.02;
+        const queued = !berthed && t.state === TRAIN_STATE.HELD;
+        if (berthed || queued) {
           ctx.beginPath();
           ctx.arc(p.x, p.y, tr + 1.5, 0, 7);
-          ctx.strokeStyle = BERTHED;
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = queued ? STOPPED : BERTHED;
+          ctx.lineWidth = queued ? 1.8 : 1.2;
           ctx.stroke();
         }
 
-        // Standing orders: an amber ring while held, a white notch while under
-        // a short-turn order, so you can see what you have already told it.
-        if (t.hold > 0) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, tr + 2.4, 0, 7);
-          ctx.strokeStyle = '#E4A93C';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        } else if (t.turnAt >= 0) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, tr + 2.4, -0.6, 2.6);
-          ctx.strokeStyle = '#8FD3FF';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        }
         if (t.extra) {
           ctx.beginPath();
           ctx.arc(p.x, p.y, Math.max(1, tr * 0.42), 0, 7);
@@ -1063,7 +1058,10 @@ export class NetworkMap {
     // actually tells a dispatcher something: one platform of a station can be
     // in crisis while the other is empty.
     const rows = [{ kind: 'title', text: s.name }];
-    rows.push({ kind: 'sub', text: s.lines.length > 1 ? 'Estação de integração' : 'Estação' });
+    // Which network(s) call here, rather than the word "station" — the reader
+    // can see it is a station; what they cannot see is whose it is.
+    const kinds = [...new Set(s.lines.map((li) => S.net.lines[li].kind === 'cptm' ? 'CPTM' : 'Metrô'))];
+    rows.push({ kind: 'sub', text: kinds.join(' · ') + (s.lines.length > 1 ? ' · integração' : '') });
     rows.push({ kind: 'gap' });
     for (const li of s.lines) {
       const line = S.net.lines[li];
@@ -1206,10 +1204,8 @@ export class NetworkMap {
         ? `${gap.toFixed(1)} min do trem à frente${isFinite(hw) ? ` (intervalo ${hw.toFixed(1)})` : ''}`
         : 'sem trem à frente nesta direção',
     ];
-    if (train.holdCandidate) rows.push('⚠ comboio — segure este');
-    else if (train.bunched) rows.push('⚠ comboio — segure o de trás');
-    if (train.hold > 0) rows.push(`⏸ segurado por mais ${train.hold.toFixed(1)} min`);
-    if (train.turnAt >= 0) rows.push(`↩ retorna em ${line.stops[train.turnAt].name}`);
+    if (train.bunched) rows.push('⚠ comboio — rodando colado');
+    if (train.state === TRAIN_STATE.HELD) rows.push('■ parado, aguardando plataforma');
     if (train.extra) rows.push(`reserva · ${Math.max(0, train.extraLeft).toFixed(0)} min restantes`);
     rows.push('clique para despachar');
 

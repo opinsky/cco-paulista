@@ -8,8 +8,7 @@ import { negotiate, resolvePending, DECISION_SECONDS } from '../sim/events.js';
 import { money, brl, n0, n1, pct, clock, hourLabel, dateLabel, loadColor, waitColor, waitLabel, WAIT_STATUS } from './format.js';
 import { currentStage, stageCount, dismissUnlock } from '../sim/tutorial.js';
 import {
-  holdTrain, releaseTrain, shortTurn, cancelTurn, injectReserve, reserveCount,
-  dispatchStabled, gapAhead, RESERVE_MIN, HOLD_MAX,
+  injectReserve, reserveCount, dispatchStabled, gapAhead, RESERVE_MIN,
 } from '../sim/dispatch.js';
 import { TRAIN_STATE, parkTrain, unparkTrain } from '../sim/trains.js';
 import { resultBars, lineSeries, miniBar, CHART } from './charts.js';
@@ -595,6 +594,18 @@ function monthTable() {
 // Events
 // ---------------------------------------------------------------------------
 
+function bindEventsToggle() {
+  const el = document.getElementById('ev-toggle');
+  if (!el) return;
+  el.onchange = () => {
+    S.eventsOn = el.checked;
+    log('info', S.eventsOn
+      ? 'Ocorrências e eventos ligados: jogos, shows, falhas e sindicato voltam a acontecer.'
+      : 'Ocorrências e eventos desligados. A rede roda sem imprevistos.');
+    updateEvents();
+  };
+}
+
 function updateEvents() {
   const T = S.today;
   const w = S.weather || {};
@@ -619,6 +630,13 @@ function updateEvents() {
   }).join('') || '<li class="muted pad">Nenhuma ocorrência ativa.</li>';
 
   els.events.innerHTML = `
+    <label class="ev-switch card">
+      <input type="checkbox" id="ev-toggle" ${S.eventsOn ? 'checked' : ''}>
+      <span><strong>Ocorrências e eventos</strong>
+        <em>Jogos, shows, falhas de material e o sindicato. Desligado por
+        padrão — o motor é o que está sob observação, e uma falha de sinalização
+        no meio de uma corrida esconde o que ele está fazendo.</em></span>
+    </label>` + `
     <div class="stack">
       <article class="card weather">
         <h3>Condições de hoje</h3>
@@ -674,6 +692,7 @@ function updateEvents() {
   els.events.querySelectorAll('[data-neg]').forEach((b) => {
     b.addEventListener('click', () => { negotiate(b.dataset.neg); updateEvents(); });
   });
+  bindEventsToggle();
 }
 
 // ---------------------------------------------------------------------------
@@ -732,7 +751,7 @@ export function showStation(st) {
   els.station.innerHTML = `
     <button class="close" aria-label="fechar">×</button>
     <h4>${st.name}</h4>
-    <p class="muted">${st.lines.length > 1 ? 'Estação de integração' : 'Estação'} ·
+    <p class="muted">${[...new Set(st.lines.map((li) => S.net.lines[li].kind === 'cptm' ? 'CPTM' : 'Metrô'))].join(' · ')}${st.lines.length > 1 ? ' · integração' : ''} ·
       ${n0(st.boarded)} embarques hoje · ${n0(st.alighted)} desembarques</p>
     <div class="st-gauges">
       <div>
@@ -767,37 +786,18 @@ function buildTrainCard() {
     <button class="close" aria-label="fechar">×</button>
     <h4 data-f="title">—</h4>
     <p class="muted" data-f="sub">—</p>
-    <div class="st-gauges">
-      <div><b data-f="load">—</b><span>ocupação</span></div>
-      <div><b data-f="gap">—</b><span>intervalo à frente</span></div>
+    <div class="tc-body">
+      <canvas class="tc-pie" data-f="pie" width="96" height="96"></canvas>
+      <dl class="tc-facts">
+        <div><dt>Trem</dt><dd data-f="num">—</dd></div>
+        <div><dt>Rede</dt><dd data-f="net">—</dd></div>
+        <div><dt>Carros</dt><dd data-f="cars">—</dd></div>
+        <div><dt>A bordo</dt><dd data-f="load">—</dd></div>
+        <div><dt>Intervalo à frente</dt><dd data-f="gap">—</dd></div>
+      </dl>
     </div>
-    <p class="tc-flag" data-f="flag"></p>
-    <div class="tc-acts">
-      <button class="btn tiny" data-a="hold30">Segurar 30 s</button>
-      <button class="btn tiny" data-a="hold60">+60 s</button>
-      <button class="btn tiny" data-a="release">Liberar</button>
-      <button class="btn tiny wide" data-a="turn">Retornar na próxima</button>
-    </div>
-    <p class="hint" data-f="hint"></p>`;
-
+    <p class="tc-flag" data-f="flag"></p>`;
   els.train.querySelector('.close').onclick = () => closeTrainCard();
-  els.train.addEventListener('click', (e) => {
-    const a = e.target.dataset?.a;
-    if (!a) return;
-    const cur = map.currentTrain();
-    if (!cur) { closeTrainCard(); return; }
-    const { line, train } = cur;
-    if (a === 'hold30') holdTrain(line, train, 0.5);
-    if (a === 'hold60') holdTrain(line, train, 1);
-    if (a === 'release') { releaseTrain(line, train); cancelTurn(line, train); }
-    if (a === 'turn') {
-      const r = train.turnAt >= 0 ? (cancelTurn(line, train), { ok: true, cancelled: true })
-                                  : shortTurn(line, train);
-      if (!r.ok) log('warn', `${train.id}: ${r.msg}`);
-      else if (!r.cancelled) log('info', `${train.id}: ordem de retorno em ${r.at}.`);
-    }
-    updateTrainCard();
-  });
 }
 
 export function showTrain(line, train) {
@@ -817,25 +817,6 @@ export function dispatchFromYard(line, slot) {
   if (!r.ok) log('warn', `Linha ${line.num}: ${r.msg}`);
 }
 
-/** Keyboard equivalents, so a selected train can be worked without the mouse. */
-export function holdSelected() {
-  const cur = map.currentTrain();
-  if (!cur) return;
-  holdTrain(cur.line, cur.train, 0.5);
-  updateTrainCard();
-}
-
-export function turnSelected() {
-  const cur = map.currentTrain();
-  if (!cur) return;
-  if (cur.train.turnAt >= 0) { cancelTurn(cur.line, cur.train); }
-  else {
-    const r = shortTurn(cur.line, cur.train);
-    if (!r.ok) log('warn', `${cur.train.id}: ${r.msg}`);
-    else log('info', `${cur.train.id}: ordem de retorno em ${r.at}.`);
-  }
-  updateTrainCard();
-}
 
 /** Trains actually working the line, against the target asked for. */
 function serviceCounts(line) {
@@ -863,53 +844,62 @@ export function updateTrainCard() {
 
   els.train.style.setProperty('--line', line.color);
   const dest = line.stops[train.dir === 0 ? line.stops.length - 1 : 0].name;
-  f('title').textContent = `${train.id} → ${dest}`;
+  f('title').innerHTML = `${systemBadge(line)}${train.id}`;
 
   const at = line.stops[train.stop];
-  const moving = train.state === TRAIN_STATE.RUN;
-  f('sub').textContent = `Linha ${line.num}-${line.name} · ${train.cars} carros · `
-    + (moving ? `a caminho de ${at.name}` : `parado em ${at.name}`);
+  const moving = train.state === TRAIN_STATE.RUN && train.pos > 0.02;
+  f('sub').textContent = `Linha ${line.num}-${line.name} · → ${dest} · `
+    + (moving ? `a caminho de ${at.name}`
+      : train.state === TRAIN_STATE.HELD ? `parado antes de ${at.name}`
+      : `parado em ${at.name}`);
 
-  f('load').textContent = pct(train.load);
-  f('load').style.color = loadColor(train.load);
+  f('num').textContent = train.id;
+  f('net').textContent = line.kind === 'cptm' ? 'CPTM' : 'Metrô';
+  f('cars').textContent = `${train.cars} carros`;
+  const people = Math.round(train.onboard.reduce((a, p) => a + p.w, 0));
+  f('load').textContent = `${n0(people)} · ${pct(train.load)}`;
 
   const gap = gapAhead(line, train);
   const hw = lineHeadway(line);
-  f('gap').textContent = isFinite(gap) ? n1(gap) + ' min' : '—';
-  // Red when the train ahead is close enough that this one is running its
-  // shadow; that is the state the hold button exists to fix.
-  f('gap').style.color = isFinite(gap) && isFinite(hw) && gap < hw * 0.45 ? '#DB4F4A'
-    : isFinite(gap) && isFinite(hw) && gap > hw * 1.8 ? '#C9A227' : '';
+  f('gap').textContent = isFinite(gap) ? `${n1(gap)} min` : '—';
+  f('gap').style.color = isFinite(gap) && isFinite(hw) && gap < hw * 0.45 ? '#DB4F4A' : '';
+
+  occupancyPie(f('pie'), train.load);
 
   const flag = f('flag');
   const notes = [];
-  if (train.bunched) {
-    notes.push(train.holdCandidate
-      ? '⚠ comboio — este é o de trás, colado no da frente'
-      : '⚠ comboio — há um trem colado atrás deste');
-  }
-  if (train.hold > 0) notes.push(`⏸ segurado por mais ${n1(train.hold)} min`);
-  if (train.turnAt >= 0) notes.push(`↩ retorna em ${line.stops[train.turnAt].name}`);
+  if (train.bunched) notes.push('⚠ comboio — rodando colado no da frente');
   if (train.extra) notes.push(`reserva · recolhe em ${Math.max(0, Math.round(train.extraLeft))} min`);
-  if (train.withdraw) notes.push('recolhendo ao pátio ao fim da viagem');
+  if (train.withdraw) notes.push('recolhendo ao pátio');
   flag.textContent = notes.join(' · ');
   flag.className = 'tc-flag' + (train.bunched ? ' bad' : notes.length ? ' on' : '');
+}
 
-  const holdMaxed = train.hold >= HOLD_MAX - 1e-6;
-  els.train.querySelector('[data-a="hold30"]').disabled = holdMaxed;
-  els.train.querySelector('[data-a="hold60"]').disabled = holdMaxed;
-  els.train.querySelector('[data-a="release"]').disabled = !(train.hold > 0 || train.turnAt >= 0);
-  const turnBtn = els.train.querySelector('[data-a="turn"]');
-  turnBtn.textContent = train.turnAt >= 0 ? 'Cancelar retorno' : 'Retornar na próxima';
-
-  // Honest about the hold: the line already regulates its own headways at every
-  // stop, so a hold is dwell on top of that. It buys spacing and costs
-  // throughput — useful before a surge, not as a cure for a bunch.
-  f('hint').textContent = train.turnAt >= 0
-    ? 'Todos a bordo descem no ponto de retorno e refazem a rota.'
-    : `Segurar mantém as portas abertas e o trem segue embarcando, mas custa `
-      + `capacidade: a linha já regula o intervalo sozinha a cada parada. `
-      + `Máximo de ${n1(HOLD_MAX)} min.`;
+/** Occupancy as a filled disc, so a glance says how full without reading. */
+function occupancyPie(cv, load) {
+  const ctx = cv.getContext('2d');
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== 96 * d) { cv.width = 96 * d; cv.height = 96 * d; }
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.clearRect(0, 0, 96, 96);
+  const cx = 48, cy = 48, r = 38;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7);
+  ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
+  const frac = Math.max(0, Math.min(1, load));
+  if (frac > 0.001) {
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = loadColor(load); ctx.fill();
+  }
+  // A hole in the middle to carry the number, so the disc reads as a gauge.
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, 7);
+  ctx.fillStyle = '#10161f'; ctx.fill();
+  ctx.fillStyle = '#e8eef6';
+  ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(pct(load), cx, cy + 0.5);
+  ctx.textAlign = 'left';
 }
 
 // ---------------------------------------------------------------------------

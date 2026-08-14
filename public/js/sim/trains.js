@@ -60,9 +60,8 @@ function makeTrain(line, phase) {
     li: line.li, cars: line.svc.cars,
     dir: p.dir, stop: p.stop, pos: p.pos, state: p.state, dwellLeft: p.dwellLeft,
     onboard: [], withdraw: false, lastFlow: 0, load: 0,
-    // Dispatcher overrides: a regulating hold, a short-turn order, and whether
-    // this is a reserve pulled out of the yard on top of the programmed roster.
-    hold: 0, turnAt: -1, extra: false, extraLeft: 0, berth: -1,
+    // Whether this is a reserve pulled out of the yard on top of the roster.
+    extra: false, extraLeft: 0, berth: -1,
   };
 }
 
@@ -204,7 +203,7 @@ function arriveFromYard(line, move, now) {
     li: line.li, cars: move.cars,
     dir: depotDir(line), stop: line.depot.stop, pos: 0, state: DWELL, dwellLeft: 0.2,
     onboard: [], withdraw: false, lastFlow: 0, load: 0,
-    hold: 0, turnAt: -1, extra: move.extra, extraLeft: move.minutes,
+    extra: move.extra, extraLeft: move.minutes,
   };
   line.trains.push(train);
   handleStop(line, train, now);
@@ -350,6 +349,15 @@ function platformCap(line, stop) {
   return isTerminusStop(line, stop) ? 2 : 1;
 }
 
+/**
+ * How far short of an occupied platform a train stands. At least a decent slice
+ * of the segment however short it is, so the waiting train and the one at the
+ * platform never draw on top of each other.
+ */
+function platformStandoff(line, seg) {
+  return Math.min(0.35, Math.max(0.12, 0.22 / Math.max(0.25, line.segKm[seg])));
+}
+
 /** The separation two trains keep on the open track, as a share of a segment. */
 function segGap(line, seg) {
   return Math.min(0.3, 0.22 / Math.max(0.25, line.segKm[seg]));
@@ -373,45 +381,65 @@ function markSegments(line) {
   return c;
 }
 
+/** Cumulative kilometres from the first stop, built once per line. */
+function cumKm(line) {
+  if (line.cumKmArr) return line.cumKmArr;
+  const a = new Float64Array(line.stops.length);
+  for (let i = 1; i < a.length; i++) a[i] = a[i - 1] + line.segKm[i - 1];
+  return (line.cumKmArr = a);
+}
+
+/** Where a train is along its own direction of travel, in kilometres. */
+function trackKm(line, t, cum) {
+  const total = cum[cum.length - 1];
+  if (t.dir === 0) {
+    const seg = Math.min(t.stop, line.segKm.length - 1);
+    return cum[t.stop] + (t.stop <= line.segKm.length - 1 ? t.pos * line.segKm[seg] : 0);
+  }
+  const seg = t.stop - 1;
+  return (total - cum[t.stop]) + (seg >= 0 ? t.pos * line.segKm[seg] : 0);
+}
+
+/** Metres of separation two trains keep, expressed in kilometres. */
+const MIN_SEP_KM = 0.2;
+
 /**
- * Two trains may not stand on the same point of the same track. Trains held
- * short of a busy platform are all parked at the very end of their segment, so
- * without this a queue of them sits on one spot — the block signalling stops
- * them passing through each other in time but not in space. Sorting each
- * segment and pushing followers back turns that stack into a visible queue.
+ * Two trains may not stand on the same point of the same track. Measured along
+ * the whole direction of travel rather than segment by segment: a queue for a
+ * busy station straddles the station behind it, and comparing only within a
+ * segment left the train just arriving and the one just departed free to draw
+ * on top of each other across the platform between them.
+ *
+ * A follower that cannot be given its clearance inside its own segment is
+ * clamped to the platform it is standing at, which is exactly the behaviour
+ * wanted: it waits there until the one ahead has moved on.
  */
 function enforceSpacing(line) {
+  const cum = cumKm(line);
   const groups = line.spaceGroups || (line.spaceGroups = new Map());
   groups.clear();
   let reclaimed = 0;
   for (const t of line.trains) {
     if (t.dead) continue;
-    const key = t.stop * 2 + t.dir;
-    let a = groups.get(key);
-    if (!a) groups.set(key, a = []);
+    let a = groups.get(t.dir);
+    if (!a) groups.set(t.dir, a = []);
     a.push(t);
   }
-  for (const [key, arr] of groups) {
+  for (const [, arr] of groups) {
     if (arr.length < 2) continue;
-    const stop = key >> 1, dir = key & 1;
-    const seg = dir === 0 ? stop : stop - 1;
-    if (seg < 0 || seg >= line.segKm.length) continue;
-    // Roughly a couple of hundred metres of separation, as a share of the
-    // segment — but never more than the segment can absorb, or the tail of a
-    // long queue would all be clamped to the start and stack up there.
-    // Normally the open-track separation. The second term is a backstop for a
-    // segment that somehow holds more than it should — the day-zero handover
-    // seeds by timetable phase, not by block — and keeps them from overlapping.
-    const gap = Math.min(segGap(line, seg), 0.95 / (arr.length - 1));
-    arr.sort((a, b) => b.pos - a.pos);
+    for (const t of arr) t.km = trackKm(line, t, cum);
+    arr.sort((a, b) => b.km - a.km);
     for (let i = 1; i < arr.length; i++) {
-      const limit = arr[i - 1].pos - gap;
-      if (arr[i].pos <= limit) continue;
-      const to = Math.max(0, limit);
-      // Give back the distance it is being pushed back over, or it is charged
-      // for that stretch twice: once now and again when it runs it a second time.
-      reclaimed += (arr[i].pos - to) * line.segKm[seg] * arr[i].cars;
-      arr[i].pos = to;
+      const t = arr[i];
+      const want = arr[i - 1].km - MIN_SEP_KM;
+      if (t.km <= want) continue;
+      const seg = t.dir === 0 ? Math.min(t.stop, line.segKm.length - 1) : t.stop - 1;
+      const len = seg >= 0 && seg < line.segKm.length ? line.segKm[seg] : 0;
+      if (len <= 0) continue;
+      const to = Math.max(0, Math.min(t.pos, t.pos - (t.km - want) / len));
+      reclaimed += (t.pos - to) * len * t.cars;
+      t.pos = to;
+      t.km = trackKm(line, t, cum);
     }
   }
   return reclaimed;
@@ -423,9 +451,14 @@ function markOccupancy(line) {
     ? line.occ : (line.occ = new Int8Array(line.stops.length * 2));
   occ.fill(0);
   for (const t of line.trains) {
-    // Position, not state: a train held short of the next platform has already
-    // cleared the one behind it and must not be counted as still standing in it.
-    if (t.dead || t.pos > 0.02) continue;
+    if (t.dead) continue;
+    // A platform is not free the instant a train starts rolling: it is free once
+    // that train is a separation clear of it. Releasing at the first millimetre
+    // let the next train berth while the last one was still half a coach out,
+    // which drew as two trains in the same place.
+    const seg = t.dir === 0 ? t.stop : t.stop - 1;
+    const len = seg >= 0 && seg < line.segKm.length ? line.segKm[seg] : 0;
+    if (t.pos * len > MIN_SEP_KM) continue;
     occ[platformKey(line, t.stop, t.dir)]++;
   }
   return occ;
@@ -443,7 +476,10 @@ function pickBerth(line, stop, train) {
     if (t === train || t.dead || t.stop !== stop || t.pos > 0.02) continue;
     if (t.berth === 0 || t.berth === 1) taken[t.berth] = true;
   }
-  const want = train.dir;
+  // Berth on the road it will leave from, not the one it came in on. Keeping
+  // the arrival road clear is the whole point: otherwise the next train down
+  // that road runs straight over the one standing there.
+  const want = 1 - train.dir;
   if (!taken[want]) return want;
   return taken[1 - want] ? want : 1 - want;
 }
@@ -499,11 +535,8 @@ function boardAt(line, train, stop, now) {
 function handleStop(line, train, now) {
   const stop = line.stops[train.stop];
   const node = line.nodeIds[train.stop];
-  // A short-turn order makes an ordinary station behave as a terminus for this
-  // train alone: everyone off, and it goes back the way it came.
   const atTerminus = terminusReached(line, train);
-  const turning = train.turnAt === train.stop && !atTerminus;
-  const isTerminus = atTerminus || turning;
+  const isTerminus = atTerminus;
 
   // --- alighting -----------------------------------------------------------
   let off = 0, offPeople = 0;
@@ -532,7 +565,6 @@ function handleStop(line, train, now) {
   // others, so skipping boarding at terminals would strand real transfers.
   train.berth = isTerminusStop(line, train.stop) ? pickBerth(line, train.stop, train) : -1;
   if (isTerminus) train.dir = 1 - train.dir;
-  if (turning) train.turnAt = -1;
 
   // --- boarding ------------------------------------------------------------
   const onPeople = boardAt(line, train, stop, now);
@@ -668,20 +700,6 @@ export function stepLine(line, dt, now) {
     if (train.state === DWELL) {
       train.dwellLeft -= dt;
       if (train.dwellLeft > 0) continue;
-      // Dwell is over. A regulating hold keeps the doors open past that, so the
-      // platform keeps loading while the gap to the train ahead opens up.
-      if (train.hold > 0) {
-        train.hold -= dt;
-        train.dwellLeft = 0;
-        boardAt(line, train, line.stops[train.stop], now);
-        if (train.hold <= 0) {
-          train.hold = 0;
-          train.state = RUN;
-          const key = train.stop * 2 + train.dir;
-          if (line.lastDeparture) line.lastDeparture[key] = now;
-        }
-        continue;
-      }
       // Block signalling on the way out, which is where it belongs. A train
       // holds its platform until there is room in the section ahead, so a queue
       // for a busy station backs up through the stations behind it — trains
@@ -726,27 +744,26 @@ export function stepLine(line, dt, now) {
     train.pos += dt / st;
     carKm += Math.min(1, train.pos - before) * line.segKm[seg] * train.cars;
 
+    // Block signalling, plus the platform itself: a train may not berth where
+    // another is still standing, and it must stop far enough short to be seen
+    // waiting. The standoff is checked all the way up the approach, not only on
+    // arrival — testing it at pos >= 1 let a train close to within a pixel of
+    // the one at the platform before being pushed back, which is what made them
+    // look like they were sitting on top of each other.
+    const nextStop = train.stop + (train.dir === 0 ? 1 : -1);
+    const key = platformKey(line, nextStop, train.dir);
+    const blocked = occ[key] >= platformCap(line, nextStop)
+      || now - line.lastArrival[key] < lineMinSep(line);
+    const back = platformStandoff(line, seg);
+
+    if (blocked && train.pos > 1 - back) {
+      const to = 1 - back;
+      carKm -= (train.pos - to) * line.segKm[seg] * train.cars;
+      train.pos = to;
+      train.state = HELD;
+      continue;
+    }
     if (train.pos >= 1) {
-      // Block signalling: hold short of the platform until the train ahead has
-      // cleared it by the line's minimum separation. This is what stops a
-      // bunched pair from occupying the same platform, and it caps how much
-      // throughput extra trains can buy on an already-saturated line.
-      const nextStop = train.stop + (train.dir === 0 ? 1 : -1);
-      const key = platformKey(line, nextStop, train.dir);
-      // Block signalling, plus the platform itself: a train may not berth where
-      // another is still standing. At a terminus that means waiting out the
-      // whole turnaround of the train in front rather than riding onto it.
-      if (occ[key] >= platformCap(line, nextStop) || now - line.lastArrival[key] < lineMinSep(line)) {
-        // Stand off short of the platform rather than right on its nose, so a
-        // train waiting to berth is visibly waiting and not sitting inside the
-        // one already there. `enforceSpacing` then queues the rest behind it.
-        const back = Math.min(0.3, 0.22 / Math.max(0.25, line.segKm[seg]));
-        const to = Math.min(train.pos, 1 - back);
-        carKm -= (train.pos - to) * line.segKm[seg] * train.cars;
-        train.pos = to;
-        train.state = HELD;
-        continue;
-      }
       train.pos = 0;
       train.stop = nextStop;
       occ[key]++;

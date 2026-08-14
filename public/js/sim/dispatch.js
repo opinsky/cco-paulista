@@ -2,11 +2,10 @@
 // already running, as opposed to the service programming that decides what runs
 // at all. Three tools, which are the three a real CCO reaches for —
 //
-//   segurar   hold a train at a platform to open the gap ahead of it
-//   retornar  short-turn a train so it fills a hole in the other direction
 //   reserva   call a train out of the yard for a peak or an event
+//   despachar click a stabled train to add it to the service permanently
 //
-// and the thing they exist to fight: bunching. Two trains running nose to tail
+// and the thing to watch for: bunching. Two trains running nose to tail
 // carry the same people as one and leave a hole behind them, which is where the
 // platform crowd comes from. The model already produces it; this makes it
 // visible and gives the player something to do about it.
@@ -20,9 +19,6 @@ const BUNCH_RATIO = 0.45;
 /** How long a reserve train stays out before returning to the yard, in minutes. */
 export const RESERVE_MIN = 90;
 
-/** The longest a single hold may last, in minutes. */
-export const HOLD_MAX = 2.5;
-
 // ---------------------------------------------------------------------------
 // Detection
 // ---------------------------------------------------------------------------
@@ -35,7 +31,7 @@ const dirBuf = [[], []];
  * train in front and lets it pick up the crowd that the leader could not.
  */
 export function detectBunching(line) {
-  for (const t of line.trains) { t.bunched = false; t.holdCandidate = false; }
+  for (const t of line.trains) t.bunched = false;
   line.bunches = 0;
   if (line.locked || line.trains.length < 2) return 0;
   // A suspended or severed line stacks its trains up by definition. That is the
@@ -69,16 +65,7 @@ export function detectBunching(line) {
       const f = arr[i - 1];
       arr[i].bunched = true;          // the leader, running late and full
       f.bunched = true;               // the follower, caught up behind it
-      f.holdCandidate = true;
       f.bunchGap = gap;
-      // How long it is worth holding this one. A hold spends the gap behind the
-      // train to buy the gap in front of it, so the useful amount is half the
-      // difference — hold longer than that and you have simply moved the bunch
-      // one train back, which is what makes naive holding counterproductive on
-      // a line with no slack.
-      const behind = i >= 2 ? f.prog - arr[i - 2].prog : Infinity;
-      const want = isFinite(behind) ? (behind - gap) / 2 : target - gap;
-      f.holdSuggest = Math.max(0, Math.min(HOLD_MAX, want));
       line.bunches++;
     }
   }
@@ -128,37 +115,6 @@ export function scanBunching() {
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
-
-/**
- * Hold a train. If it is between stations the order takes effect at the next
- * platform — you cannot stop a train in a tunnel and keep the doors open.
- */
-export function holdTrain(line, train, mins) {
-  train.hold = Math.min(HOLD_MAX, (train.hold || 0) + mins);
-  return true;
-}
-
-export function releaseTrain(line, train) {
-  train.hold = 0;
-  if (train.state === TRAIN_STATE.DWELL && train.dwellLeft <= 0) train.state = TRAIN_STATE.RUN;
-}
-
-/**
- * Short-turn: the train reverses at the next station it reaches instead of
- * running to the terminus. Its passengers are put back on the platform to
- * re-plan, which is the price — you are buying a train in the other direction
- * with the trip everyone on board was already making.
- */
-export function shortTurn(line, train) {
-  const next = train.stop + (train.dir === 0 ? 1 : -1);
-  if (next <= 0 || next >= line.stops.length - 1) {
-    return { ok: false, msg: 'O trem já está chegando ao terminal.' };
-  }
-  train.turnAt = next;
-  return { ok: true, at: line.stops[next].name };
-}
-
-export function cancelTurn(line, train) { train.turnAt = -1; }
 
 /**
  * Trains physically in the yard and not still owed to the programmed roster —
@@ -250,9 +206,3 @@ export function dispatchStabled(line, slot) {
 // What the model does reward against a bunched, saturated line is capacity,
 // which is why the alert offers a reserve train instead.
 
-/** How many trains on this line are currently under a dispatcher order. */
-export function orderCount(line) {
-  let n = 0;
-  for (const t of line.trains) if (t.hold > 0 || t.turnAt >= 0) n++;
-  return n;
-}

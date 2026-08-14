@@ -87,10 +87,6 @@ window.addEventListener('keydown', (e) => {
     map.zoomBy(1.35);
   } else if (e.key === '-' || e.key === '_') {
     map.zoomBy(1 / 1.35);
-  } else if (e.key === 'h' || e.key === 'H') {
-    panels.holdSelected();
-  } else if (e.key === 't' || e.key === 'T') {
-    panels.turnSelected();
   } else if (e.key === 'Escape') {
     panels.closeTrainCard();
   }

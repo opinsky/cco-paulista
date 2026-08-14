@@ -52,6 +52,11 @@ export const S = {
     unionAnger: 12,    // 0..100
   },
 
+  // Matches, shows, breakdowns and the union. Off by default: the engine is the
+  // thing under the microscope, and a signal failure in the middle of a run
+  // makes it much harder to see what the engine is doing.
+  eventsOn: false,
+
   weather: null,
   activeEvents: [],
   calendar: [],        // upcoming scheduled events
@@ -197,6 +202,7 @@ export function initState(seed = 20260302) {
   };
   S.weather = null;
   S.activeEvents = [];
+  if (S.eventsOn === undefined) S.eventsOn = false;
   S.bunchAlerts = [];
   S.log = [];
   S.pending = null;
