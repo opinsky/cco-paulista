@@ -129,6 +129,14 @@ the target by one, so the slider always says what you have asked for. Trains
 already coming off service are excluded from the count, or the cut would stop
 early and each arrival at the yard would pull another train out behind it.
 
+Each line card carries a badge saying which of the two networks the line belongs
+to — **M** for the metro, **C** for the suburban CPTM — because the operator name
+beside it does not answer that: ViaMobilidade runs Linhas 4 and 5 as metro and
+Linhas 8 and 9 as suburban rail. The badge keys off the rolling stock, with the
+monorail counting as metro, and appears again in the station card's list of lines
+calling there. They are plain lettered badges rather than the operators' real
+marks.
+
 Only that slider is on the face of a line card, with the headway it
 produces written next to it, because it is the one you touch daily. The fleet,
 the car count, the service hours and the signalling fold away behind *Frota,

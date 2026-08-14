@@ -631,3 +631,18 @@ kbd {
 .ctl.svc input[type=range]::-webkit-slider-thumb { margin-top: -4.5px; }
 .ctl.svc input[type=range].lagging { --svc-fill: var(--amber); }
 .ctl.svc output { min-width: 44px; }
+
+/* Which network a line belongs to. Lettered badges of our own, not the
+   operators' marks — and the letter reads at this size where a mark would not.
+   Keyed off the rolling stock, since ViaMobilidade runs lines on both. Not used
+   in the bunching alerts: that row is already full at its width, and the badge
+   pushed the line name onto a second line for no gain. */
+.sys {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; margin-right: 5px; flex: none;
+  border-radius: 4px; font-size: 9px; font-weight: 700; line-height: 1;
+  letter-spacing: 0; color: #fff; vertical-align: -2px;
+}
+.sys-metro { background: #0B4EA2; }
+.sys-cptm { background: #8E3D8B; }
+.st-lines .sys { margin-right: 2px; }

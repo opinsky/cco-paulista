@@ -42,6 +42,21 @@ export function initPanels(mapRef) {
   bindAlerts();
 }
 
+/**
+ * Which of the two networks a line belongs to. The operator alone does not say
+ * it — ViaMobilidade runs metro lines (4 and 5) and suburban ones (8 and 9) —
+ * so this keys off the rolling stock, where the monorail counts as metro.
+ *
+ * These are plain lettered badges, not the operators' actual marks: reproducing
+ * a real company's logo in a public repo is not ours to do, and a wayfinding
+ * letter reads better at fourteen pixels anyway.
+ */
+function systemBadge(line) {
+  const cptm = line.kind === 'cptm';
+  return `<span class="sys ${cptm ? 'sys-cptm' : 'sys-metro'}" title="${
+    cptm ? 'CPTM · trens metropolitanos' : 'Metrô · rede metroviária'}">${cptm ? 'C' : 'M'}</span>`;
+}
+
 // ---------------------------------------------------------------------------
 // Operations
 // ---------------------------------------------------------------------------
@@ -61,7 +76,7 @@ function buildOps() {
         <span class="chip">${line.num}</span>
         <div class="lc-title">
           <strong>Linha ${line.num}-${line.name}</strong>
-          <span class="muted">${line.operator} · ${line.stops.length} estações · ${n1(line.lengthKm)} km</span>
+          <span class="muted">${systemBadge(line)}${line.operator} · ${line.stops.length} estações · ${n1(line.lengthKm)} km</span>
         </div>
         <span class="status" data-f="status">Normal</span>
       </header>
@@ -695,7 +710,7 @@ function buildLegend() {
 function depotNote(st) {
   const here = S.net.lines.filter((l) => !l.locked && l.depot && l.stops[l.depot.stop].idx === st.idx);
   if (!here.length) return '';
-  const rows = here.map((l) => `<li><i style="background:${l.color}"></i>
+  const rows = here.map((l) => `<li><i style="background:${l.color}"></i>${systemBadge(l)}
       <span>${l.depot.name}</span><b>${l.depot.held}/${l.fleetOwned}</b></li>`).join('');
   return `<p class="muted small st-depot">Pátio · composições recolhidas</p>
     <ul class="st-lines">${rows}</ul>`;
@@ -709,7 +724,7 @@ export function showStation(st) {
     const qi = st.lines.indexOf(li);
     const q = st.q[qi];
     const waiting = q[0].w + q[1].w;
-    return `<li><i style="background:${l.color}"></i>
+    return `<li><i style="background:${l.color}"></i>${systemBadge(l)}
       <span>Linha ${l.num}-${l.name}${l.locked ? ' 🔒' : ''}</span>
       <b>${n0(waiting)}</b></li>`;
   }).join('');
