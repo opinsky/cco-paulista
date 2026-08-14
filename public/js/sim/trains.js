@@ -350,6 +350,29 @@ function platformCap(line, stop) {
   return isTerminusStop(line, stop) ? 2 : 1;
 }
 
+/** The separation two trains keep on the open track, as a share of a segment. */
+function segGap(line, seg) {
+  return Math.min(0.3, 0.22 / Math.max(0.25, line.segKm[seg]));
+}
+
+/** How many trains a segment holds at that separation. */
+function segCapacity(line, seg) {
+  return Math.max(1, Math.floor(1 / segGap(line, seg)));
+}
+
+/** How many trains are actually out on each segment, by (stop, direction). */
+function markSegments(line) {
+  const n = line.stops.length * 2;
+  const c = line.segCount && line.segCount.length === n
+    ? line.segCount : (line.segCount = new Int16Array(n));
+  c.fill(0);
+  for (const t of line.trains) {
+    if (t.dead || t.pos <= 0.02) continue;      // still standing at a platform
+    c[t.stop * 2 + t.dir]++;
+  }
+  return c;
+}
+
 /**
  * Two trains may not stand on the same point of the same track. Trains held
  * short of a busy platform are all parked at the very end of their segment, so
@@ -376,8 +399,10 @@ function enforceSpacing(line) {
     // Roughly a couple of hundred metres of separation, as a share of the
     // segment — but never more than the segment can absorb, or the tail of a
     // long queue would all be clamped to the start and stack up there.
-    const gap = Math.min(0.3, 0.22 / Math.max(0.25, line.segKm[seg]),
-      0.95 / (arr.length - 1));
+    // Normally the open-track separation. The second term is a backstop for a
+    // segment that somehow holds more than it should — the day-zero handover
+    // seeds by timetable phase, not by block — and keeps them from overlapping.
+    const gap = Math.min(segGap(line, seg), 0.95 / (arr.length - 1));
     arr.sort((a, b) => b.pos - a.pos);
     for (let i = 1; i < arr.length; i++) {
       const limit = arr[i - 1].pos - gap;
@@ -619,6 +644,7 @@ export function stepLine(line, dt, now) {
 
   const suspended = line.speedFactor < 0.05;
   const occ = markOccupancy(line);
+  const segCount = markSegments(line);
   let carKm = 0;
 
   for (let i = line.trains.length - 1; i >= 0; i--) {
@@ -655,6 +681,21 @@ export function stepLine(line, dt, now) {
           if (line.lastDeparture) line.lastDeparture[key] = now;
         }
         continue;
+      }
+      // Block signalling on the way out, which is where it belongs. A train
+      // holds its platform until there is room in the section ahead, so a queue
+      // for a busy station backs up through the stations behind it — trains
+      // waiting their turn at a platform, as they do in reality. Without this
+      // they all left on time and got squeezed into the one section, nose to
+      // tail, which read as a pile-up rather than a queue.
+      const ahead = train.dir === 0 ? train.stop : train.stop - 1;
+      if (ahead >= 0 && ahead < line.segMin.length) {
+        const key = train.stop * 2 + train.dir;
+        if (segCount[key] >= segCapacity(line, ahead)) {
+          train.dwellLeft = 0;
+          continue;                       // stay berthed, ready to go
+        }
+        segCount[key]++;                  // it is taking a slot in that section
       }
       train.state = RUN;
       continue;

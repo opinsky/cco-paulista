@@ -63,7 +63,15 @@ flow, which is what makes an overloaded line bunch instead of degrading
 gracefully. Block signalling enforces a minimum separation at each platform
 (63 s metro, 102 s CPTM), so trains queue behind each other rather than passing
 through one another — and so a line's throughput is capped no matter how many
-trains you throw at it. Light headway regulation holds a train that is running
+trains you throw at it.
+
+It applies on the way out of a station as well as on the way in. A section holds
+only so many trains at that separation, and a train keeps its platform until
+there is room in the section ahead — so a queue for a congested station backs up
+*through* the stations behind it, with trains standing at platforms waiting their
+turn. Enforcing it only on arrival let every train leave on time and then
+squeezed the whole queue into one section nose to tail, which looked like a
+pile-up rather than a queue. Light headway regulation holds a train that is running
 tight on the one ahead.
 
 **Platforms and termini.** A platform holds one train per direction; a terminus
